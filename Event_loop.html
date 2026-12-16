@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How the JavaScript Event Loop Works</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500&display=swap">
+<style>
+:root{--bg:#f3f6f8;--surf:#fff;--ink:#14212b;--mut:#5d6d7a;--line:#d3dde4;--stack:#2b6cb0;--api:#7c5cbf;--micro:#c2410c;--macro:#0f766e;--hl:#fff3b0;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1720;--surf:#18232e;--ink:#e6edf3;--mut:#93a4b3;--line:#2c3b49;--stack:#63a4f0;--api:#b49cf0;--micro:#f59a62;--macro:#4fd1c1;--hl:#4a4318}}
+:root[data-theme="dark"]{--bg:#0f1720;--surf:#18232e;--ink:#e6edf3;--mut:#93a4b3;--line:#2c3b49;--stack:#63a4f0;--api:#b49cf0;--micro:#f59a62;--macro:#4fd1c1;--hl:#4a4318}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:2rem;line-height:1.15;margin:0 0 8px}
+h2{font-size:1.25rem;margin:36px 0 10px}
+p{max-width:70ch}.lead{color:var(--mut);font-size:1.05rem}
+.need{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.need div{background:var(--surf);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.need b{display:block;margin-bottom:2px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;margin-top:12px}
+@media(max-width:760px){.app{grid-template-columns:1fr}}
+.box{background:var(--surf);border:1px solid var(--line);border-radius:6px;padding:12px}
+.box h3{margin:0 0 8px;font-size:.95rem}
+pre{margin:0;font:14px/1.7 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto}
+.ln{display:block;padding:0 6px;border-radius:3px;white-space:pre}.ln.on{background:var(--hl)}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.panel{min-height:110px;border-top:3px solid var(--c)}
+.chip{display:block;margin:5px 0;padding:5px 8px;border:1.5px solid var(--c);border-radius:4px;font:13px ui-monospace,Menlo,Consolas,monospace;background:var(--surf)}
+.stackp{display:flex;flex-direction:column-reverse}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+button,select{font:inherit;padding:7px 14px;border-radius:5px;border:1px solid var(--line);background:var(--surf);color:var(--ink);cursor:pointer}
+button.p{background:var(--stack);color:#fff;border-color:var(--stack)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible{outline:3px solid var(--stack);outline-offset:2px}
+.note{min-height:3.2em;margin:0;font-weight:500}
+.out{font:14px ui-monospace,Menlo,Consolas,monospace;min-height:28px}
+.out span{margin-right:10px}
+.rule{background:var(--surf);border-left:4px solid var(--micro);padding:10px 14px;border-radius:0 6px 6px 0;max-width:70ch}
+ol{max-width:70ch;padding-left:20px}
+code{font:.9em ui-monospace,Menlo,Consolas,monospace;background:var(--surf);padding:1px 5px;border-radius:3px;border:1px solid var(--line)}
+.tbl{overflow-x:auto}table{border-collapse:collapse;min-width:520px;width:100%;background:var(--surf)}
+td,th{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+body{font-family:Inter,"Segoe UI",system-ui,sans-serif;background:radial-gradient(1200px 500px at 50% -120px,color-mix(in srgb,var(--stack) 18%,transparent),transparent),var(--bg)}
+h1,h2,h3{font-family:"Space Grotesk","Segoe UI",system-ui,sans-serif;letter-spacing:-.01em}
+pre,.chip,.out,code{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+.hero{position:relative;overflow:hidden;margin:8px 0 8px;padding:44px 32px;border-radius:20px;color:#fff;background:linear-gradient(135deg,#0d2238 0%,#173a63 55%,#27508a 100%);box-shadow:0 18px 40px -18px rgba(13,34,56,.6)}
+.hero h1{position:relative;font-size:clamp(2rem,5.5vw,3.3rem);max-width:12ch;margin:0 0 14px}
+.hero .lead{position:relative;color:#d6e4f5;max-width:46ch;margin:0}
+.ring{position:absolute;right:-30px;top:50%;width:300px;height:300px;margin-top:-150px;opacity:.9}
+@media(max-width:600px){.ring{width:200px;height:200px;margin-top:-100px;right:-60px;opacity:.5}.hero{padding:32px 20px}}
+.orbit{transform-origin:100px 100px;animation:spin 7s linear infinite}.orbit.slow{animation-duration:11s;animation-direction:reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+h2{font-size:1.5rem;margin:48px 0 14px}
+.need div{border-radius:14px;padding:16px;box-shadow:0 1px 0 var(--line),0 10px 24px -16px rgba(20,33,43,.35);border-top:3px solid var(--stack)}
+.need div:nth-child(2){border-top-color:var(--api)}.need div:nth-child(3){border-top-color:var(--micro)}.need div:nth-child(4){border-top-color:var(--macro)}.need div:nth-child(5){border-top-color:var(--ink)}
+.need b{font-family:"Space Grotesk",system-ui,sans-serif;font-size:1.05rem}
+.box{border-radius:14px;padding:16px;box-shadow:0 10px 24px -16px rgba(20,33,43,.35)}
+.box h3{font-size:1rem;margin:0 0 10px}
+#code{background:#0d1b2a;color:#e6edf3;margin:-16px;padding:16px;border-radius:14px;min-height:240px}
+#code:before{content:"";display:block;width:10px;height:10px;border-radius:50%;background:#ff6b6b;box-shadow:16px 0 #fbbf24,32px 0 #4ade80;margin-bottom:14px}
+.app>.box:first-child h3{display:none}
+.ln{padding:1px 10px;border-left:3px solid transparent}
+.ln.on{background:rgba(250,204,21,.16);border-left-color:#facc15;color:#fff}
+.panel{border-top-width:4px;transition:box-shadow .2s}
+.chip{border-radius:8px;border-width:1.5px;padding:7px 10px;font-size:12.5px;background:color-mix(in srgb,var(--c) 10%,var(--surf));animation:pop .28s ease-out}
+@keyframes pop{from{transform:translateY(-6px) scale(.96);opacity:0}to{transform:none;opacity:1}}
+.out span{display:inline-block;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--stack) 14%,var(--surf));border:1px solid var(--line);margin:3px 6px 3px 0;animation:pop .28s ease-out}
+.note{padding:14px 16px;margin-top:14px;border-radius:12px;background:color-mix(in srgb,var(--stack) 10%,var(--surf));border:1px solid color-mix(in srgb,var(--stack) 30%,var(--line))}
+button,select{border-radius:999px;padding:9px 18px;font-weight:500;transition:transform .12s,background .15s}
+button:hover:not(:disabled){transform:translateY(-1px)}
+button.p{box-shadow:0 8px 18px -8px var(--stack)}
+.rule{border-radius:0 14px 14px 0;font-size:1.05rem;background:color-mix(in srgb,var(--micro) 10%,var(--surf));border-left-color:var(--micro)}
+table{border-radius:12px;overflow:hidden;border-collapse:separate;border-spacing:0}
+th{background:color-mix(in srgb,var(--stack) 12%,var(--surf));font-family:"Space Grotesk",system-ui,sans-serif}
+td,th{border-width:0 0 1px 0}
+@media(prefers-reduced-motion:reduce){.orbit,.chip,.out span{animation:none}button{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<div class="hero"><svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="78" fill="none" stroke="#ffffff33" stroke-width="2" stroke-dasharray="4 8"/><circle cx="100" cy="100" r="52" fill="none" stroke="#ffffff22" stroke-width="2"/><g class="orbit"><circle cx="100" cy="22" r="9" fill="#f59a62"/></g><g class="orbit slow"><circle cx="100" cy="48" r="6" fill="#4fd1c1"/></g><circle cx="100" cy="100" r="14" fill="#63a4f0"/></svg><h1>How the JavaScript event loop works</h1>
+<p class="lead">JavaScript runs one thing at a time. The event loop is the rule that decides what runs next. Step through the examples below and watch it happen.</p></div>
+
+<h2>What you need to understand it</h2>
+<div class="need">
+<div><b>Call stack</b>Where functions run. Last in, first out. One at a time.</div>
+<div><b>Web APIs</b>Browser (or Node) features that wait for you: timers, fetch, DOM events.</div>
+<div><b>Microtask queue</b>Promise callbacks and <code>queueMicrotask</code>. High priority.</div>
+<div><b>Macrotask queue</b>Timers, I/O, UI events. Runs one task per loop turn.</div>
+<div><b>Event loop</b>Watches the stack. When it is empty, it picks the next callback.</div>
+</div>
+
+<h2>Interactive visualizer</h2>
+<div class="ctrl">
+<label>Example <select id="sel" aria-label="Choose example"></select></label>
+</div>
+<div class="app">
+<div class="box"><h3>Code</h3><pre id="code"></pre></div>
+<div>
+<div class="panels">
+<div class="box panel" style="--c:var(--stack)"><h3>Call stack</h3><div class="stackp" id="stack"></div></div>
+<div class="box panel" style="--c:var(--api)"><h3>Web APIs</h3><div id="api"></div></div>
+<div class="box panel" style="--c:var(--micro)"><h3>Microtask queue</h3><div id="micro"></div></div>
+<div class="box panel" style="--c:var(--macro)"><h3>Macrotask queue</h3><div id="macro"></div></div>
+</div>
+</div>
+</div>
+<div class="box" style="margin-top:14px"><h3>Console output</h3><div class="out" id="out" aria-live="polite"></div></div>
+<p class="note" id="note" aria-live="polite"></p>
+<div class="ctrl">
+<button id="prev">Back</button><button id="next" class="p">Next step</button><button id="play">Auto-play</button><button id="reset">Reset</button>
+<span id="count" style="align-self:center;color:var(--mut)"></span>
+</div>
+
+<h2>The loop, in one rule</h2>
+<div class="rule">Run the current script to the end. Then drain every microtask. Then run one macrotask. Repeat. The browser may repaint between macrotasks.</div>
+<ol>
+<li>The script runs on the call stack until it finishes.</li>
+<li>Async work (timers, network) is handed to Web APIs and the script keeps going.</li>
+<li>When async work finishes, its callback joins a queue.</li>
+<li>With an empty stack, the loop runs all microtasks, including ones added while draining.</li>
+<li>Then it takes one macrotask, runs it, and checks microtasks again.</li>
+</ol>
+
+<h2>Common questions</h2>
+<div class="tbl"><table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td>Why does <code>setTimeout(fn, 0)</code> not run right away?</td><td>It waits in the macrotask queue until the stack and all microtasks are done.</td></tr>
+<tr><td>Why does a Promise <code>.then</code> run before a timer?</td><td>Microtasks have priority over macrotasks.</td></tr>
+<tr><td>What does <code>await</code> do?</td><td>It pauses the async function and schedules the rest as a microtask when the awaited promise settles.</td></tr>
+<tr><td>Why does a long loop freeze the page?</td><td>The stack never empties, so the loop cannot run queued events or repaint.</td></tr>
+<tr><td>Is the timer delay exact?</td><td>No. It is the minimum wait. The callback runs after that and only when the stack is free.</td></tr>
+</table></div>
+
+<h2>Build it yourself</h2>
+<ol>
+<li>Save this file as <code>event-loop.html</code> and open it in any browser. No install, no build step.</li>
+<li>Open DevTools, paste the example code into the Console, and compare the real output to the visualizer.</li>
+<li>Add your own scenario: push a new object into the <code>EX</code> list in the page script, with <code>code</code> lines and <code>steps</code>.</li>
+<li>Next experiments: add <code>async/await</code>, <code>fetch</code>, and <code>requestAnimationFrame</code>; then try Node's <code>process.nextTick</code> and <code>setImmediate</code>.</li>
+</ol>
+</main>
+
+<script>
+// step = [highlightLine, stack, webApis, microtasks, macrotasks, output, note]
+const M="main()";
+const EX=[
+{name:"Timer vs Promise",code:[
+"console.log('A');",
+"setTimeout(() => console.log('B'), 0);",
+"Promise.resolve().then(() => console.log('C'));",
+"console.log('D');"],
+steps:[
+[-1,[M],[],[],[],[],"The script starts. main() goes on the call stack."],
+[0,[M,"log('A')"],[],[],[],[],"console.log('A') runs on the stack."],
+[0,[M],[],[],[],["A"],"It prints A and leaves the stack."],
+[1,[M,"setTimeout"],[],[],[],["A"],"setTimeout is called. It only registers a timer."],
+[1,[M],["timer 0ms → log('B')"],[],[],["A"],"The browser holds the timer. The script keeps running."],
+[2,[M],["timer 0ms → log('B')"],["then → log('C')"],[],["A"],"The promise is already resolved, so its callback goes straight to the microtask queue."],
+[3,[M,"log('D')"],["timer 0ms → log('B')"],["then → log('C')"],[],["A"],"console.log('D') runs. Sync code never waits for queues."],
+[3,[M],["timer 0ms → log('B')"],["then → log('C')"],[],["A","D"],"D is printed. The script is about to end."],
+[-1,[],[],["then → log('C')"],["cb → log('B')"],["A","D"],"main() is done and the stack is empty. The timer fired and its callback waits in the macrotask queue."],
+[-1,["cb → log('C')"],[],[],["cb → log('B')"],["A","D"],"Microtasks go first. The loop moves C onto the stack."],
+[-1,[],[],[],["cb → log('B')"],["A","D","C"],"C is printed. The microtask queue is empty."],
+[-1,["cb → log('B')"],[],[],[],["A","D","C"],"Now the loop takes one macrotask: B."],
+[-1,[],[],[],[],["A","D","C","B"],"Done. Output: A D C B. Microtasks beat timers."]
+]},
+{name:"Microtasks drain first",code:[
+"console.log('1');",
+"setTimeout(() => console.log('timeout'), 0);",
+"Promise.resolve()",
+"  .then(() => console.log('micro 1'))",
+"  .then(() => console.log('micro 2'));",
+"console.log('2');"],
+steps:[
+[-1,[M],[],[],[],[],"The script starts on the call stack."],
+[0,[M],[],[],[],["1"],"console.log('1') runs and prints 1."],
+[1,[M],["timer 0ms → log('timeout')"],[],[],["1"],"The timer is handed to the Web APIs."],
+[2,[M],["timer 0ms → log('timeout')"],["then → log('micro 1')"],[],["1"],"The first .then callback is queued. The second waits for the first to finish."],
+[5,[M],["timer 0ms → log('timeout')"],["then → log('micro 1')"],[],["1","2"],"console.log('2') runs. The script ends."],
+[-1,[],[],["then → log('micro 1')"],["cb → log('timeout')"],["1","2"],"Stack is empty. The timer callback is now in the macrotask queue."],
+[-1,["cb → log('micro 1')"],[],[],["cb → log('timeout')"],["1","2"],"The loop runs the microtask."],
+[-1,[],[],["then → log('micro 2')"],["cb → log('timeout')"],["1","2","micro 1"],"micro 1 finished, which queued micro 2. The loop drains microtasks until none remain."],
+[-1,["cb → log('micro 2')"],[],[],["cb → log('timeout')"],["1","2","micro 1"],"micro 2 runs before any timer, even though it was queued later."],
+[-1,["cb → log('timeout')"],[],[],[],["1","2","micro 1","micro 2"],"Only now does the loop take the macrotask."],
+[-1,[],[],[],[],["1","2","micro 1","micro 2","timeout"],"Done. Output: 1 2 micro 1 micro 2 timeout."]
+]},
+{name:"Two timers, one promise",code:[
+"setTimeout(() => console.log('t1'), 0);",
+"setTimeout(() => {",
+"  console.log('t2');",
+"  Promise.resolve().then(() => console.log('p'));",
+"}, 0);",
+"setTimeout(() => console.log('t3'), 0);"],
+steps:[
+[-1,[M],[],[],[],[],"The script starts."],
+[5,[M],["timer → t1","timer → t2","timer → t3"],[],[],[],"All three timers are registered. The script ends."],
+[-1,[],[],[],["cb t1","cb t2","cb t3"],[],"The stack is empty. All three callbacks wait in the macrotask queue, in order."],
+[-1,["cb t1"],[],[],["cb t2","cb t3"],[],"One macrotask per turn: t1 runs."],
+[-1,[],[],[],["cb t2","cb t3"],["t1"],"t1 printed. Microtasks are empty, so the loop continues."],
+[2,["cb t2"],[],[],["cb t3"],["t1"],"t2 runs."],
+[3,["cb t2"],[],["then → log('p')"],["cb t3"],["t1","t2"],"t2 queues a microtask."],
+[-1,[],[],["then → log('p')"],["cb t3"],["t1","t2"],"t2 ends. The microtask queue is checked before the next macrotask."],
+[-1,["cb → log('p')"],[],[],["cb t3"],["t1","t2"],"p runs now, before t3."],
+[-1,["cb t3"],[],[],[],["t1","t2","p"],"Then t3 runs."],
+[-1,[],[],[],[],["t1","t2","p","t3"],"Done. Output: t1 t2 p t3. Microtasks run between macrotasks."]
+]}];
+
+const $=id=>document.getElementById(id);
+let ex=0,i=0,timer=null;
+EX.forEach((e,n)=>{const o=document.createElement("option");o.value=n;o.textContent=e.name;$("sel").appendChild(o)});
+const chips=(el,arr,empty)=>{el.innerHTML="";arr.forEach(t=>{const s=document.createElement("span");s.className="chip";s.style.setProperty("--c",el.parentNode.style.getPropertyValue("--c"));s.textContent=t;el.appendChild(s)});};
+function render(){
+  const e=EX[ex],s=e.steps[i];
+  $("code").innerHTML="";
+  e.code.forEach((l,n)=>{const d=document.createElement("span");d.className="ln"+(n===s[0]?" on":"");d.textContent=l;$("code").appendChild(d)});
+  chips($("stack"),s[1]);chips($("api"),s[2]);chips($("micro"),s[3]);chips($("macro"),s[4]);
+  $("out").innerHTML=s[5].length?s[5].map(t=>"<span>"+t+"</span>").join(""):"<span style='color:var(--mut)'>(nothing yet)</span>";
+  $("note").textContent=s[6];
+  $("count").textContent="Step "+(i+1)+" of "+e.steps.length;
+  $("prev").disabled=i===0;$("next").disabled=i===e.steps.length-1;
+  if(i===e.steps.length-1)stop();
+}
+function stop(){clearInterval(timer);timer=null;$("play").textContent="Auto-play"}
+$("next").onclick=()=>{if(i<EX[ex].steps.length-1){i++;render()}};
+$("prev").onclick=()=>{if(i>0){i--;render()}};
+$("reset").onclick=()=>{stop();i=0;render()};
+$("sel").onchange=e=>{stop();ex=+e.target.value;i=0;render()};
+$("play").onclick=()=>{
+  if(timer){stop();return}
+  if(i===EX[ex].steps.length-1)i=0;
+  $("play").textContent="Pause";render();
+  timer=setInterval(()=>{if(i<EX[ex].steps.length-1){i++;render()}else stop()},1800);
+};
+render();
+</script>
+</body>
+</html>
